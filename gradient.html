@@ -791,6 +791,22 @@ html.light-scroll,html.light-scroll *{scrollbar-color:#92aeb9 #e8eff2}html.light
 .frame-appearance label[hidden] {display:none}
 #frameAppearance input[type=color] {box-sizing:border-box;width:36px;height:26px;padding:2px;cursor:pointer}
 #frameAppearance select {width:auto;min-height:28px;padding:3px 6px}
+#plasticGlass {display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex-basis:100%;padding:5px 0;color:var(--ink);--glass-accent:#54cbe8;--glass-track:#445668}
+body.studio-light #plasticGlass {--glass-accent:#13758b;--glass-track:#bdcdd2}
+#plasticGlass[hidden] {display:none}
+#plasticClearField,#plasticAlphaField {margin:0;cursor:pointer;gap:6px}
+#plasticClear {appearance:none;box-sizing:border-box;width:30px;height:17px;min-height:0;margin:0;padding:2px;border:0;border-radius:12px;background:var(--glass-track);cursor:pointer}
+#plasticClear::before {content:"";display:block;width:13px;height:13px;border-radius:50%;background:white}
+#plasticClear:checked {background:var(--glass-accent)}
+#plasticClear:checked::before {transform:translateX(13px)}
+#plasticAlpha {appearance:none;box-sizing:border-box;width:78px;height:22px;min-height:0;border:0;padding:0;margin:0;background:transparent;cursor:pointer}
+#plasticAlpha::-webkit-slider-runnable-track {height:4px;border-radius:4px;background:linear-gradient(to right,var(--glass-accent) var(--fill),var(--glass-track) var(--fill))}
+#plasticAlpha::-webkit-slider-thumb {appearance:none;width:12px;height:12px;margin-top:-4px;border:2px solid var(--glass-accent);border-radius:50%;background:white}
+#plasticAlpha::-moz-range-track {height:4px;background:var(--glass-track)}
+#plasticAlpha::-moz-range-progress {height:4px;background:var(--glass-accent)}
+#plasticAlpha::-moz-range-thumb {width:9px;height:9px;border:2px solid var(--glass-accent);border-radius:50%;background:white}
+#plasticGlass input:focus-visible {outline:2px solid var(--glass-accent);outline-offset:3px}
+#plasticAlphaOut {min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 </style>
 <script src="positive-lens.js"></script>
 <style>
@@ -965,6 +981,11 @@ body.studio-light .shape-toolbar .outline-switch .three-switch-name{color:#234b6
                     <label><span id="frameColorLabel">框色</span><input type="color" id="frameColor"></label>
                     <label id="accentColorField"><span id="accentColorLabel">下框</span><input type="color" id="accentColor"></label>
                     <label>表面<select id="frameFinish"><option value="gloss">亮面</option><option value="matte">霧面</option></select></label>
+                    <label id="plasticPatternField" hidden>花色<select id="plasticPattern"><option value="solid">純色</option><option value="shell">玳瑁色</option><option value="coffee">玳瑁咖</option><option value="orange">玳瑁橘</option></select></label>
+                    <div id="plasticGlass" hidden>
+                      <label id="plasticClearField"><input id="plasticClear" type="checkbox">透明色</label>
+                      <label id="plasticAlphaField" hidden>透明度<input id="plasticAlpha" type="range" min="0" max="95" step="1" value="55"><output for="plasticAlpha" id="plasticAlphaOut">55%</output></label>
+                    </div>
                   </div>
                   <div class="wear-field" id="w_nosepadField"><label for="w_nosepad">鼻托類型</label><select id="w_nosepad"><option value="integrated">一體式鼻托</option><option value="adjustable" selected>鼻托架＋鼻墊</option></select></div>
                   <div class="wear-field" id="w_rimlessMountField" style="display:none"><label for="w_rimlessMount">裝配選擇</label><select id="w_rimlessMount"><option value="screw">螺絲鑽孔式</option><option value="sleeve">膠套嵌入式</option><option value="clip" hidden disabled>無孔夾扣式</option></select></div>
@@ -4712,14 +4733,14 @@ function renderThemeIcon(dark){
    syncWidth();renderAll();
  });
  const frameDefaults={
-   metal:['#bec5cc'], 'double-metal':['#bec5cc'], black:['#17191c'],
-   acetate:['#101114'], brow:['#101114','#bec5cc'], steel:['#202226','#ae9768']
+   metal:['#4d4f4a'], 'double-metal':['#4d4f4a'], black:['#17191c'],
+   acetate:['#101114'], brow:['#101114','#4d4f4a'], steel:['#4d4f4a','#ae9768']
  };
  const appearances=new Map();
  function appearance(key){
    if(!appearances.has(key)){
      const [color,accent]=frameDefaults[key];
-     appearances.set(key,{color,accent,finish:key==='black'?'matte':'gloss'});
+     appearances.set(key,{color,accent,finish:key==='black'?'matte':'gloss',pattern:'solid',clear:false,alpha:55});
    }
    return appearances.get(key);
  }
@@ -4731,6 +4752,40 @@ function renderThemeIcon(dark){
    $('frameColor').value=a.color;
    if(a.accent)$('accentColor').value=a.accent;
    $('frameFinish').value=a.finish;
+   const plastic=key==='acetate'||key==='brow';
+   $('plasticPatternField').hidden=$('plasticGlass').hidden=!plastic;
+   $('plasticAlphaField').hidden=!plastic||!a.clear;
+   $('plasticPattern').value=a.pattern;
+   $('plasticClear').checked=a.clear;
+   $('plasticAlpha').value=a.alpha;
+   $('plasticAlpha').style.setProperty('--fill',100*a.alpha/95+'%');
+   $('plasticAlphaOut').value=a.alpha+'%';
+   $('frameColor').disabled=plastic&&a.pattern!=='solid';
+ }
+ // Solid-coordinate mottling also covers the machined edges and bent temples.
+ function shellShader(shader){
+   shader.vertexShader='varying vec3 shellPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\n shellPoint=position;');
+   shader.fragmentShader=`varying vec3 shellPoint;
+     float shellHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*4375.5453);}
+     float shellNoise(vec3 p){
+       vec3 i=floor(p),u=fract(p);u=u*u*(3.0-2.0*u);
+       vec2 e=vec2(0.,1.);
+       return mix(mix(mix(shellHash(i),shellHash(i+e.yxx),u.x),mix(shellHash(i+e.xyx),shellHash(i+e.yyx),u.x),u.y),
+         mix(mix(shellHash(i+e.xxy),shellHash(i+e.yxy),u.x),mix(shellHash(i+e.xyy),shellHash(i+e.yyy),u.x),u.y),u.z);
+     }
+   `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+     vec3 p=shellPoint*vec3(.28,.34,.25);
+     float grain=.70*shellNoise(p)+.22*shellNoise(2.7*p)+.08*shellNoise(6.3*p);
+     #if SHELL_PALETTE == 1
+       vec3 dark=vec3(.014,.006,.003),mid=vec3(.082,.031,.013),light=vec3(.31,.14,.055);
+     #elif SHELL_PALETTE == 2
+       vec3 dark=vec3(.043,.006,.003),mid=vec3(.24,.029,.008),light=vec3(.64,.142,.028);
+     #else
+       vec3 dark=vec3(.028,.010,.004),mid=vec3(.25,.071,.015),light=vec3(.82,.40,.095);
+     #endif
+     diffuseColor.rgb=mix(dark,mid,smoothstep(.38,.49,grain));
+     diffuseColor.rgb=mix(diffuseColor.rgb,light,smoothstep(.50,.66,grain));`);
  }
  function applyFrameAppearance(key,m){
    const a=appearance(key),matte=a.finish==='matte';
@@ -4751,6 +4806,20 @@ function renderThemeIcon(dark){
    if(key==='brow'){
      coat(m.brow,a.color);
      m.nylon.color.set(a.accent);
+   }
+   const plastic=key==='acetate'?[m.rim,m.temple]:key==='brow'?[m.brow]:[];
+   for(const material of plastic){
+     const shader=a.pattern!=='solid'?shellShader:THREE_G().Material.prototype.onBeforeCompile;
+     const palette=a.pattern==='coffee'?1:a.pattern==='orange'?2:0;
+     if(material.defines.SHELL_PALETTE!==palette){
+       material.defines.SHELL_PALETTE=palette;material.needsUpdate=true;
+     }
+     if(material.onBeforeCompile!==shader||material.transparent!==a.clear)material.needsUpdate=true;
+     material.onBeforeCompile=shader;
+     material.transparent=a.clear;
+     material.opacity=a.clear?1-a.alpha/100:1;
+     material.depthWrite=!a.clear;
+     if(a.clear&&a.pattern==='solid')material.color.lerp(new (THREE_G()).Color(0xffffff),a.alpha/120);
    }
  }
  function syncWearFrameOptions(){
@@ -5656,11 +5725,13 @@ function wearContourAnchor(points,side,temporal,targetY=0){
      const upper=at(e.nasal.y+bridgeHalf),lower=at(e.nasal.y-bridgeHalf),start=e.side<0?upper:lower,end=e.side<0?lower:upper,arc=[];
      for(let i=start,n=0;n<=outer.length;n++,i=(i+1)%outer.length){arc.push(outer[i]);if(i===end)break;}
      const transform=p=>parent.worldToLocal(e.unit.localToWorld(p.clone()));
-     return {side:e.side,arc:arc.map(transform),seat:seat.map(transform)};
+     const origin=transform(new T.Vector3(e.outer.x,e.outer.y,e.outer.z));
+     const normal=transform(new T.Vector3(e.outer.x,e.outer.y,e.outer.z+1)).sub(origin).normalize();
+     return {side:e.side,arc:arc.map(transform),seat:seat.map(transform),origin,normal};
    }).sort((a,b)=>a.side-b.side);
    const [left,right]=parts,shape=new T.Shape();shape.moveTo(left.arc[0].x,left.arc[0].y);
    for(const p of left.arc.slice(1))shape.lineTo(p.x,p.y);
-   function bridge(a,b){const h=Math.min(8,Math.max(3.5,Math.abs(b.x-a.x)*.23));shape.bezierCurveTo(a.x+(b.x-a.x)*.28,a.y+h,b.x-(b.x-a.x)*.28,b.y+h,b.x,b.y);}
+   function bridge(a,b){const h=Math.min(3,Math.max(1.2,Math.abs(b.x-a.x)*.085));shape.bezierCurveTo(a.x+(b.x-a.x)*.28,a.y+h,b.x-(b.x-a.x)*.28,b.y+h,b.x,b.y);}
    bridge(left.arc[left.arc.length-1],right.arc[0]);for(const p of right.arc.slice(1))shape.lineTo(p.x,p.y);
    bridge(right.arc[right.arc.length-1],left.arc[0]);shape.closePath();
    for(const part of parts){const hole=new T.Path();part.seat.forEach((p,i)=>i?hole.lineTo(p.x,p.y):hole.moveTo(p.x,p.y));hole.closePath();shape.holes.push(hole);}
@@ -5668,15 +5739,18 @@ function wearContourAnchor(points,side,temporal,targetY=0){
    geo.setAttribute('blankDepth',new T.Float32BufferAttribute(Array.from({length:attr.count},(_,i)=>attr.getZ(i)-1.5),1));
    // Smooth depth field and its analytic gradient. Nearest-edge switching and
    // recomputing normals on non-indexed triangles previously exposed the tessellation.
-   function depth(points,x,y){
+   function depth(part,x,y){
      let sw=0,sz=0,wx=0,wy=0,zx=0,zy=0;
-     for(const p of points){const dx=x-p.x,dy=y-p.y,r=dx*dx+dy*dy+9,w=1/(r*r),gx=-4*dx*w/r,gy=-4*dy*w/r;sw+=w;sz+=w*p.z;wx+=gx;wy+=gy;zx+=gx*p.z;zy+=gy*p.z;}
-     const z=sz/sw;return {z,x:(zx-z*wx)/sw,y:(zy-z*wy)/sw};
+     for(const p of part.seat){const dx=x-p.x,dy=y-p.y,r=dx*dx+dy*dy+9,w=1/(r*r),gx=-4*dx*w/r,gy=-4*dy*w/r;sw+=w;sz+=w*p.z;wx+=gx;wy+=gy;zx+=gx*p.z;zy+=gy*p.z;}
+     const z=sz/sw,{normal,origin}=part,px=-normal.x/normal.z,py=-normal.y/normal.z;
+     const plane=origin.z+px*(x-origin.x)+py*(y-origin.y);
+     // Retain the frame wrap and pantoscopic tilt, with a shallower lens-seat relief.
+     return {z:.7*plane+.3*z,x:.7*px+.3*(zx-z*wx)/sw,y:.7*py+.3*(zy-z*wy)/sw};
    }
    let normals=geo.getAttribute('normal');const span=right.arc[right.arc.length-1].x-left.arc[0].x;
    for(let i=0;i<attr.count;i++){
      const x=attr.getX(i),y=attr.getY(i),u=Math.max(0,Math.min(1,(x-left.arc[0].x)/span)),w=smooth(u),dw=6*u*(1-u)/span;
-     const a=depth(left.seat,x,y),b=depth(right.seat,x,y),z=a.z*(1-w)+b.z*w;
+     const a=depth(left,x,y),b=depth(right,x,y),z=a.z*(1-w)+b.z*w;
      const dx=a.x*(1-w)+b.x*w+(b.z-a.z)*dw,dy=a.y*(1-w)+b.y*w;
      attr.setZ(i,attr.getZ(i)-1.5+z);
      // Inverse-transpose of the bend Jacobian preserves face/bevel boundaries.
@@ -5789,9 +5863,9 @@ function wearContourAnchor(points,side,temporal,targetY=0){
  function steelTemple(points,m,parent,eye){
    const T=THREE_G(),start=points[0],join=Math.round((points.length-1)*.49);
    const span=start.z-points[join].z,shape=new T.Shape();
-   shape.moveTo(0,2.25);shape.lineTo(span-3,2.5);shape.lineTo(span,1.8);
-   shape.lineTo(span,-1.8);shape.lineTo(span-6,-1.8);shape.lineTo(span-10,-3);
-   shape.lineTo(0,-2.6);shape.closePath();
+   shape.moveTo(0,3.25);shape.lineTo(span-3,3.5);shape.lineTo(span,2.8);
+   shape.lineTo(span,-2.8);shape.lineTo(span-6,-2.8);shape.lineTo(span-10,-4);
+   shape.lineTo(0,-3.6);shape.closePath();
    for(const h of [-.98,.98]){
      const slot=new T.Path();slot.moveTo(.8,h-.31);slot.lineTo(14,h-.31);
      slot.absarc(14,h,.31,-Math.PI/2,Math.PI/2,false);slot.lineTo(.8,h+.31);
@@ -5801,7 +5875,7 @@ function wearContourAnchor(points,side,temporal,targetY=0){
    geo.translate(0,0,-.34);geo.rotateY(Math.PI/2);
    const blade=new T.Mesh(geo,m.temple);blade.position.set(start.x,start.y,start.z);
    blade.name='SteelBlade_'+eye;parent.add(blade);
-   meshPrismaticPath(points.slice(join),3.9,3.9,1.8,1.8,m.templeSleeve,parent,'RoundedTempleTip_'+eye);
+   meshPrismaticPath(points.slice(join),5.9,5.9,1.8,1.8,m.templeSleeve,parent,'RoundedTempleTip_'+eye);
  }
  function steelHinge(point,side,m,parent){
    const T=THREE_G(),joint=new T.Group();joint.position.copy(point);joint.name='SteelLeafHinge';
@@ -5814,58 +5888,157 @@ function wearContourAnchor(points,side,temporal,targetY=0){
    }
    for(const y of [-.98,.98])box(side*.38,y,-2.4,.54,.89,5.25,m.rim,joint);
  }
- function steelPad(anchor,m){
-   const T=THREE_G(),p=anchor.bridgeAttach,side=anchor.side;
-   const stalk=[p,new T.Vector3(p.x-side*.6,p.y-2,p.z-1.8),
-     new T.Vector3(p.x+side*.65,p.y-5.6,p.z-3.8),
-     new T.Vector3(p.x+side*1.55,p.y-7,p.z-5)];
-   const end=stalk[3];
-   meshTube(stalk,.42,m.rim,anchor.unit).name='SteelPadSpring';
+ function steelPad(anchor,m,frameB){
+   const T=THREE_G(),side=anchor.side;
+   const belowBridge=frameB<35?3:frameB>41?9:6;
+   const p=nasalRimPointAtY(anchor.steelOuterEdge,side,anchor.bridgeBottomY-belowBridge);
+   const reach=5,drop=frameB<35?4:frameB<45?7:frameB<55?11:14;
+   const gauge=.5,returnHalf=1.5/2,dropHalf=2/2,radius=1.6;
+   const end=new T.Vector3(p.x,p.y-drop,p.z-reach);
+   // Side profile: both edges meet the straight sections tangentially.
+   const profile=new T.Shape(),cx=reach-radius,cy=-radius;
+   profile.moveTo(0,returnHalf);profile.lineTo(cx,returnHalf);
+   profile.absellipse(cx,cy,radius+dropHalf,radius+returnHalf,Math.PI/2,0,true);
+   profile.lineTo(reach+dropHalf,-drop);profile.lineTo(reach-dropHalf,-drop);
+   profile.lineTo(reach-dropHalf,cy);
+   profile.absellipse(cx,cy,radius-dropHalf,radius-returnHalf,0,Math.PI/2,false);
+   profile.lineTo(0,-returnHalf);profile.closePath();
+   const geo=new T.ExtrudeGeometry(profile,{depth:gauge,bevelEnabled:false,curveSegments:16});
+   geo.translate(0,0,-gauge/2);geo.rotateY(Math.PI/2);
+   const spring=new T.Mesh(geo,m.rim);spring.name='SteelPadSpring';
+   spring.position.copy(p);anchor.unit.add(spring);
    const pad=sphere(end.x-side*.6,end.y-.5,end.z,1,m.pad,anchor.unit);
-   pad.name='SteelSiliconePad';pad.scale.set(1.1,4.65,2.45);pad.rotation.z=-side*.22;
+   pad.name='SteelSiliconePad';pad.scale.set(1.1,4.65,2.45);pad.rotation.z=side*Math.PI/15;
    box(end.x,end.y,end.z,.78,2.1,1.15,m.temple,anchor.unit);
  }
- // Flat sheet with wider shoulders near the ends of each arch.
- function steelUpperRim(points,material,parent){
-   const T=THREE_G(),vertices=[],indices=[];
-   points.forEach((p,i)=>{
-     const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
-     const length=Math.hypot(b.x-a.x,b.y-a.y)||1,nx=(a.y-b.y)/length,ny=(b.x-a.x)/length;
-     const edge=Math.abs(2*i/(points.length-1)-1),half=.72+1.05*edge**3;
-     for(const [w,z] of [[-half,-.275],[half,-.275],[half,.275],[-half,.275]])
-       vertices.push(p.x+nx*w,p.y+ny*w,p.z+z);
-     if(i)for(let j=0;j<4;j++){
-       const v=(i-1)*4+j,k=(i-1)*4+(j+1)%4;
-       indices.push(v,k,v+4,k,k+4,v+4);
+ // Sample the face through its height so the whole weld follows the shaped rim.
+ function steelSheetGrid(positions,indices,columns,rows,side,joinedAt=Infinity,joinedRow=-1){
+   const base=positions.length/3-(columns+1)*(rows+1)*2,stride=(rows+1)*2;
+   function quad(a,b,c,d){if(side>0)indices.push(a,b,c,a,c,d);else indices.push(a,c,b,a,d,c)}
+   for(let i=0;i<=columns;i++)for(let j=0;j<=rows;j++){
+     const a=base+i*stride+j*2,b=a+stride;
+     if(i<columns&&j<rows){quad(a,a+2,b+2,b);quad(a+1,b+1,b+3,a+3)}
+     if(i<columns&&(i<joinedAt||j!==joinedRow)){
+       if(j===0)quad(a,b,b+1,a+1);
+       if(j===rows)quad(a,a+1,b+1,b);
      }
-   });
-   const end=vertices.length/3-4;indices.push(0,2,1,0,3,2,end,end+1,end+2,end,end+2,end+3);
-   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.setIndex(indices);
-   const flat=geometry.toNonIndexed();geometry.dispose();flat.computeVertexNormals();
-   const mesh=new T.Mesh(flat,material);parent.add(mesh);return mesh;
+     if(i===0&&j<rows)quad(a,a+1,a+3,a+2);
+     if(i===columns&&j<rows)quad(a,a+2,a+3,a+1);
+   }
  }
- // Stamp a continuous band between the groove seat and the outside of the lens.
- function steelGrooveRim(seat,edge,material,parent,eye){
+ function steelBridge(arch,anchors,reduction,material,parent){
+   const T=THREE_G(),positions=[],indices=[],rows=16,last=arch.length-1;
+   const halfAt=t=>2.72+1.05*Math.abs(2*t-1)**3-reduction/2;
+   const ends=anchors.slice().sort((a,b)=>a.side-b.side).map(anchor=>{
+     const rowsAtRim=[];
+     for(let j=0;j<=rows;j++){
+       const y=anchor.bridgeAttach.y+(2*j/rows-1)*halfAt(0);
+       const p=nasalRimPointAtY(anchor.steelOuterEdge,anchor.side,y);
+       if(j===0)anchor.bridgeBottomY=p.y;
+       rowsAtRim.push([-.275,.275].map(d=>parent.worldToLocal(anchor.unit.localToWorld(new T.Vector3(p.x+anchor.side*.05,p.y,p.z+d)))));
+     }
+     return rowsAtRim;
+   });
+   for(let i=0;i<=last;i++){
+     const t=i/last,offset=arch[i].clone().sub(arch[0].clone().lerp(arch[last],t));
+     for(let j=0;j<=rows;j++)for(let k=0;k<2;k++){
+       const v=ends[0][j][k].clone().lerp(ends[1][j][k],t).add(offset);
+       v.y+=(2*j/rows-1)*(halfAt(t)-halfAt(0));
+       positions.push(v.x,v.y,v.z);
+     }
+   }
+   steelSheetGrid(positions,indices,last,rows,1);
+   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
+   const mesh=new T.Mesh(geo,material);mesh.name='StampedSteelBridge';parent.add(mesh);
+ }
+ const steelSlot={width:1,length:5};
+ function steelEndpiece(root,lip,side,width,bend,tail,material,parent,eye,outerEdge){
+   const T=THREE_G(),r=steelSlot.width/2,end=side*(lip.x-root.x)+steelSlot.length;
+   const arc=bend*Math.PI/2,total=width+arc+tail;
+   // Distances run along the sheet, including the bend on short endpieces.
+   const stations=new Set([0,width,total]);
+   for(let j=0;j<=20;j++)stations.add(width+arc*j/20);
+   for(let j=0;j<=20;j++)stations.add(end-r+r*Math.sin(j*Math.PI/40));
+   const lengths=[...stations].filter(s=>s>=0&&s<=total).sort((a,b)=>a-b);
+   const positions=[],weights=[],indices=[];
+   const rows=10;
+   for(const upper of [false,true]){
+     for(const s of lengths){
+       const angle=Math.min(Math.PI/2,Math.max(0,(s-width)/bend));
+       const x=root.x+side*(Math.min(s,width)+bend*Math.sin(angle));
+       const z=root.z-bend*(1-Math.cos(angle))-Math.max(0,s-width-arc);
+       const gap=s>=end-1e-9?0:Math.sqrt(Math.max(0,r*r-Math.max(0,s-end+r)**2));
+       for(let j=0;j<=rows;j++){
+         const t=j/rows,y=upper?gap+t*(3.25-gap):-3.25+t*(3.25-gap);
+         const blend=Math.max(0,1-s/Math.min(width,end-r));
+         const edge=blend?nasalRimPointAtY(outerEdge,-side,root.y+y):root;
+         for(const face of [-1,1]){
+           const d=face*(.42-.145*blend);
+           positions.push(x+side*d*Math.sin(angle)+blend*(edge.x-root.x-side*.05),root.y+y,
+             z+d*Math.cos(angle)+blend*(edge.z-root.z));
+           weights.push(side*angle/(Math.PI/2));
+         }
+       }
+     }
+     steelSheetGrid(positions,indices,lengths.length-1,rows,side,lengths.findIndex(s=>s>=end-1e-9),upper?0:rows);
+   }
+   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+   geo.setIndex(indices);geo.computeVertexNormals();geo.userData.bendWeights=weights;
+   const mesh=new T.Mesh(geo,material);mesh.name='SculptedEndpiece_'+eye;parent.add(mesh);
+ }
+ // Trace the long way around the lens between the two lips of the temporal slit.
+ function openSteelContour(points,tip,side,count){
+   const crossings=[-1,1].map(sign=>{
+     const y=tip.y+sign*steelSlot.width/2;
+     let hit=null;
+     for(let i=0;i<points.length;i++){
+       const a=points[i],b=points[(i+1)%points.length];
+       if((a.y>y)===(b.y>y))continue;
+       const t=(y-a.y)/(b.y-a.y),x=a.x+t*(b.x-a.x);
+       if(!hit||side*x>side*hit.x)hit={x,index:i+t,rising:b.y>a.y};
+     }
+     return hit;
+   });
+   if(!crossings.every(Boolean))return null;
+   const [low,high]=crossings,start=high.rising?high:low,end=high.rising?low:high;
+   const span=(end.index-start.index+points.length)%points.length;
+   return Array.from({length:count+1},(_,i)=>{
+     const u=(start.index+span*i/count)%points.length,j=Math.floor(u);
+     return new THREE.Vector3().copy(points[j]).lerp(points[(j+1)%points.length],u-j);
+   });
+ }
+ function steelGrooveRim(seat,edge,material,parent,eye,tip,side){
    const T=THREE_G(),positions=[],indices=[],outside=outwardContour(edge,1);
    const ys=edge.map(p=>p.y),lo=Math.min(...ys),height=Math.max(...ys)-lo||1;
    let area=0;
-   for(let i=0;i<edge.length;i++){
-     const p=edge[i],q=edge[(i+1)%edge.length],inner=seat[i];
+   const outer=edge.map((p,i)=>{
+     const q=edge[(i+1)%edge.length];
      area+=p.x*q.y-q.x*p.y;
      const level=(p.y-lo)/height,width=.75+1.35*level**3;
      const x=p.x+(outside[i].x-p.x)*width,y=p.y+(outside[i].y-p.y)*width;
-     for(const [px,py,dz] of [[inner.x,inner.y,-.275],[x,y,-.275],[x,y,.275],[inner.x,inner.y,.275]])
-       positions.push(px,py,p.z+dz);
+     return {x,y,z:p.z};
+   });
+   const innerArc=openSteelContour(seat,tip,side,seat.length),outerArc=openSteelContour(outer,tip,side,seat.length);
+   const open=innerArc&&outerArc,inside=open?innerArc:seat,outsideArc=open?outerArc:outer;
+   for(let i=0;i<inside.length;i++){
+     const a=inside[i],b=outsideArc[i];
+     for(const [p,dz] of [[a,-.275],[b,-.275],[b,.275],[a,.275]])positions.push(p.x,p.y,p.z+dz);
    }
-   for(let i=0;i<edge.length;i++)for(let j=0;j<4;j++){
-     const next=(i+1)%edge.length,k=(j+1)%4;
+   for(let i=0;i<(open?inside.length-1:inside.length);i++)for(let j=0;j<4;j++){
+     const next=(i+1)%inside.length,k=(j+1)%4;
      const a=i*4+j,b=next*4+j,c=i*4+k,d=next*4+k;
      if(area>0)indices.push(a,b,c,c,b,d);else indices.push(a,c,b,c,d,b);
+   }
+   if(open){
+     const last=4*(inside.length-1);
+     const caps=[0,1,2,0,2,3,last,last+2,last+1,last,last+3,last+2];
+     indices.push(...(area>0?caps:caps.reverse()));
    }
    const geometry=new T.BufferGeometry();
    geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
    geometry.setIndex(indices);geometry.computeVertexNormals();
    const rim=new T.Mesh(geometry,material);rim.name='ThinSteelFullRim_'+eye;parent.add(rim);
+   return outsideArc;
  }
  function upperRimArc(points,cutY){
    if(!points||points.length<3)return [];
@@ -5995,7 +6168,7 @@ function wearContourAnchor(points,side,temporal,targetY=0){
      box(x,y,s.back-.18,2.4,2.2,.28,liner,g).name='ClipRearCushion';
    }else{
      // Sleeve leaf front is surface + 1.27 mm, above the pin-head face at + 1.17 mm.
-     roundedLeaf(-.6,mode==='screw'?6.1:7.1,mode==='sleeve'?2:2.2,mode==='sleeve'?.88:.65,false,mode==='sleeve'?m.rim:metal,'RoundedFrontLeaf');
+     roundedLeaf(-.6,mode==='screw'?6.1:7.1,mode==='sleeve'?2:2.2,mode==='sleeve'?.88:.65,false,m.rim,'RoundedFrontLeaf');
      const positions=mode==='sleeve'?[2,5]:[4.3];
      for(const [i,inset] of positions.entries()){
        const x=edge.x+dx*inset,y=edge.y,s=surface(x,y),depth=s.front-s.back;
@@ -6150,9 +6323,7 @@ function wearContourAnchor(points,side,temporal,targetY=0){
        }else{
          meshTube(contourSeat,Math.max(.58,rimRadius),frameMat.rim,eyeUnit,true).name=`BevelSeatFrame_${eye.toUpperCase()}`;
        }
-     }else if(rimType==='groove'&&f.material==='steel'){
-       steelGrooveRim(contourSeat,attachmentContour,frameMat.rim,eyeUnit,eye.toUpperCase());
-     }else if(rimType==='groove'){
+     }else if(rimType==='groove'&&f.material!=='steel'){
        // 其餘車溝框以尼龍繩固定下半圈。
        meshTube(contourSeat,Math.max(.30,rimRadius*.36),frameMat.nylon,eyeUnit,true)
          .name=`NylonGrooveCord_${eye.toUpperCase()}`;
@@ -6167,14 +6338,22 @@ function wearContourAnchor(points,side,temporal,targetY=0){
        topBridgeAnchors.push({unit:eyeUnit,point:new T.Vector3(top.x,top.y+.4,top.z)});
      }
      const endpieceRatio=f.material==='brow'?browHeightFromContour(contourSeat,side)/100:.75;
-     // 只有眉框保留專屬高度規則；雙槓及其餘框系由顳側最突出點起始。
-     const outerAtHeight=f.material==='steel'?nasalRimPointAtY(attachmentSeat,-side,f.b*.30):f.material==='brow'
+     let outerAtHeight=f.material==='brow'
        ?nasalRimPointAtY(attachmentSeat,-side,f.b*(endpieceRatio-.50))
        :attachmentSeat[localShape.reduce((best,p,i)=>{const dx=side*(p.x-localShape[best].x);return dx>1e-7 || (Math.abs(dx)<=1e-7 && Math.abs(p.y)<Math.abs(localShape[best].y))?i:best},0)];
      const noseIndex=sharedNasalIndex;
+     const steelHeight=f.b<35?0:f.b>41?4:2;
+     if(f.material==='steel')outerAtHeight=nasalRimPointAtY(attachmentSeat,-side,outerAtHeight.y+steelHeight);
      const outer=new T.Vector3(outerAtHeight.x,outerAtHeight.y,outerAtHeight.z+lensSeatZ);
-     eyeUnit.userData.endpieceOrigin={x:outer.x,y:outer.y,z:outer.z,rule:f.material==='brow'?'special-height':'temporal-extreme'};
-     const nasal=f.material==='steel'?(()=>{const p=nasalRimPointAtY(attachmentSeat,side,f.b*.26);return new T.Vector3(p.x,p.y,p.z)})():f.material==='brow'?(()=>{const p=nasalRimPointAtY(attachmentSeat,side,f.b*.22);return new T.Vector3(p.x,p.y,p.z);})():attachmentSeat[noseIndex].clone();nasal.z+=lensSeatZ;
+     const steelOuterEdge=f.material==='steel'
+       ?steelGrooveRim(contourSeat,attachmentContour,frameMat.rim,eyeUnit,eye.toUpperCase(),outer,side):null;
+     eyeUnit.userData.endpieceOrigin={x:outer.x,y:outer.y,z:outer.z,rule:f.material==='brow'?'special-height':f.material==='steel'?'steel-height-tier':'temporal-extreme'};
+     const nasal=attachmentSeat[noseIndex].clone();
+     if(f.material==='steel'||f.material==='brow'){
+       const y=f.material==='steel'?nasal.y+steelHeight:f.b*.22;
+       nasal.copy(nasalRimPointAtY(attachmentSeat,side,y));
+     }
+     nasal.z+=lensSeatZ;
      // 無邊框在前表面設置約 6.5mm 的鏡片內延伸段，沿前表弧度保留 0.72mm 間隔。
      const rimlessNasalEdge={x:nasal.x,y:nasal.y};
      const rimlessExtension=f.rimlessMount==='screw'?5.5:6.5;
@@ -6191,10 +6370,10 @@ function wearContourAnchor(points,side,temporal,targetY=0){
        :nasal;
      const noseJoint=new T.Mesh(new T.SphereGeometry(Math.max(.55,rimRadius*.66),12,9),frameMat.rim);
      noseJoint.name=`NoseBridgeConnector_${eye.toUpperCase()}`;
-     noseJoint.position.copy(bridgeEdgeAttach);if(!(f.material==='acetate'&&rimType==='full'))eyeUnit.add(noseJoint);else noseJoint.geometry.dispose();
+     noseJoint.position.copy(bridgeEdgeAttach);if(f.material!=='steel'&&!(f.material==='acetate'&&rimType==='full'))eyeUnit.add(noseJoint);else noseJoint.geometry.dispose();
      bridgeAnchors.push({eye,side,unit:eyeUnit,point:bridgeEdgeAttach});
      padAnchors.push({eye,side,unit:eyeUnit,rimlessPadRoot:{x:nasal.x+side*1.5,y:nasal.y,z:rimlessFrontAt(cut,nasal.x+side*1.5,nasal.y,ocX,ocY,lensSeatZ)},point:nasal.clone(),bridgeAttach:bridgeEdgeAttach.clone(),bridgeInnerAttach:bridgeInnerAttach.clone(),rimType,
-       seat:cut.seat.map(p=>new T.Vector3(p.x,p.y,p.z+lensSeatZ))});
+       steelOuterEdge,seat:cut.seat.map(p=>new T.Vector3(p.x,p.y,p.z+lensSeatZ))});
      // 端片由顳側接點定位（車溝框採鏡片外緣）；先向顳側水平外展，再退到鉸鏈。
      const tipA=rimType==='rimless'?{...temporalMount[0]}:{x:outer.x,y:outer.y,z:outer.z};
      const acetateFront=f.material==='acetate'&&rimType==='full',brow=f.material==='brow';
@@ -6214,15 +6393,18 @@ function wearContourAnchor(points,side,temporal,targetY=0){
      const bendEnd=bendCenter.clone();bendEnd.x+=side*radius;
      const hingeP=bendEnd.clone();hingeP.z-=returnLength;
      if(brow)hingeP.copy(bendStart);
-     if(!acetateFront && !brow){
+     if(f.material==='steel'){
+       const lip=nasalRimPointAtY(contourSeat,-side,tipA.y);
+       steelEndpiece(tipA,lip,side,f.endpiece,radius,returnLength,frameMat.rim,eyeUnit,eye.toUpperCase(),steelOuterEdge);
+     }else if(!acetateFront && !brow){
        const rings=[];
-       if(!brow)rings.push({x:tipA.x,z:tipA.z,angle:0});
+       rings.push({x:tipA.x,z:tipA.z,angle:0});
        for(let j=0;j<=20;j++){
          const angle=Math.PI*j/40;
          rings.push({x:bendCenter.x+side*radius*Math.sin(angle),z:bendCenter.z+radius*Math.cos(angle),angle});
        }
        rings.push({x:hingeP.x,z:hingeP.z,angle:Math.PI/2});
-       const positions=[],weights=[],indices=[],h=f.material==='steel'?2.25:1.5,w=f.material==='steel'?.42:.75,c=.24;
+       const positions=[],weights=[],indices=[],h=f.material==='steel'?3.25:1.5,w=f.material==='steel'?.42:.75,c=.24;
        const profile=[[-w+c,-h],[w-c,-h],[w,-h+c],[w,h-c],[w-c,h],[-w+c,h],[-w,h-c],[-w,-h+c]];
        function triangle(i,j,k){if(side>0)indices.push(i,j,k);else indices.push(k,j,i)}
        for(const ring of rings)for(const [d,y] of profile){
@@ -6331,21 +6513,23 @@ function wearContourAnchor(points,side,temporal,targetY=0){
      // 鼻橋拱高隨 B 高分級增加：小框保持收斂，大 B 框略為抬高。
      const bridgeHeightStep=f.b<35?.45:f.b<45?1.05:f.b<55?1.75:2.45;
      const hump=f.material==='brow'?Math.min(4.2,span*.12+1):Math.min(9.5,Math.max(3.1,span*.18)+bridgeHeightStep);
-     const center=midpoint.clone();center.y+=hump;center.z+=1.6;
+     const archScale=f.material==='steel'?.35:1;
+     const center=midpoint.clone();center.y+=hump*archScale;center.z+=1.6*archScale;
      const bridgePts=[left.clone(),left.clone().lerp(center,.35),center,
                       right.clone().lerp(center,.35),right.clone()];
      const bridgeRadius=rimType==='rimless'?.75:Math.max(.90,rimRadius*1.02);
      if(f.material==='steel'){
        const arch=new T.CatmullRomCurve3(bridgePts).getPoints(36);
-       steelUpperRim(arch,frameMat.rim,group).name='StampedSteelBridge';
-     }else meshTube(bridgePts,bridgeRadius,rimType==='rimless'?(f.material==='black'?frameMat.temple:frameMat.highlights):frameMat.rim,group).name='ConnectedNoseBridge';
+       const reduction=f.b<35?2:f.b>41?1:1.5;
+       steelBridge(arch,padAnchors,reduction,frameMat.rim,group);
+     }else meshTube(bridgePts,bridgeRadius,frameMat.rim,group).name='ConnectedNoseBridge';
    }
 
    const nosePadDrop=3.5;
    if(f.nosepad==='adjustable'){
      for(const anchor of padAnchors){
        const side=anchor.side;
-       if(f.material==='steel'){steelPad(anchor,frameMat);continue}
+       if(f.material==='steel'){steelPad(anchor,frameMat,f.b);continue}
        if(anchor.rimType==='rimless' && anchor.bridgeAttach){
          // 無邊框：從中樑鏡片銜接點先朝 -Z 退 6mm；下延 6–15mm 時持續再朝 -Z 傾約 8°。
          const root=nasalRimPointAtY(anchor.seat,side,anchor.bridgeAttach.y);
@@ -6652,6 +6836,10 @@ function wearContourAnchor(points,side,temporal,targetY=0){
    a.color=$('frameColor').value;
    if(a.accent)a.accent=$('accentColor').value;
    a.finish=$('frameFinish').value;
+   a.pattern=$('plasticPattern').value;
+   a.clear=$('plasticClear').checked;
+   a.alpha=Number($('plasticAlpha').value);
+   syncAppearance(key,$('w_rimType').value==='groove');
    const live=state.scene?.group?.userData.frameAppearance;
    if(live?.key===key)applyFrameAppearance(key,live.materials);
  });
